@@ -17,6 +17,7 @@ const Navbar = lazy(() => import('./components/Navbar'))
 const Hero = lazy(() => import('./components/Hero'))
 const OurStory = lazy(() => import('./components/OurStory'))
 const AuthModal = lazy(() => import('./components/AuthModal'))
+const InviteGate = lazy(() => import('./components/InviteGate'))
 const Gallery = lazy(() => import('./components/Gallery'))
 const Registry = lazy(() => import('./components/Registry'))
 const EventDetails = lazy(() => import('./components/EventDetails'))
@@ -379,7 +380,8 @@ function PageContent() {
   const { activeWedding, user } = useAuth()
   const pathname = useMemo(() => window.location.pathname, [])
 
-  const isValidRoute = pathname === '/' || pathname.startsWith('/g/')
+  const isInviteRoute = pathname.startsWith('/invite/')
+  const isValidRoute = pathname === '/' || pathname.startsWith('/g/') || isInviteRoute
   const sectionIds = useMemo(() => filterSections(user).map(s => s.id), [user])
   useSectionHash(isValidRoute ? sectionIds : [])
 
@@ -457,6 +459,13 @@ function PageContent() {
           </ErrorBoundary>
         </main>
         <OfflineBanner />
+        {isInviteRoute && (
+          <ErrorBoundary name="InviteGate">
+            <Suspense fallback={null}>
+              <InviteGate />
+            </Suspense>
+          </ErrorBoundary>
+        )}
         <ErrorBoundary name="AuthModal">
           <Suspense fallback={<AuthModalSkeleton />}>
             <AuthModal />

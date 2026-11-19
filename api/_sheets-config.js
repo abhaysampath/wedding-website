@@ -20,6 +20,7 @@ const SHEET_CONFIG = {
       loginFailed: 'LoginFailed',
       rsvpUs: 'US-RSVP',
       rsvpIndia: 'India-RSVP',
+      invitePin: 'InvitePin',
     },
   },
   faq: {

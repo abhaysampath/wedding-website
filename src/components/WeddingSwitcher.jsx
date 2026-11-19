@@ -64,18 +64,18 @@ export default function WeddingSwitcher() {
               className={`relative flex-1 text-[11px] tracking-widest uppercase rounded-sm py-2 transition-all duration-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
                 isOn
                   ? isIndia
-                    ? 'text-india-text font-medium'
-                    : 'text-cream font-medium'
+                    ? 'text-charcoal font-semibold'
+                    : 'text-cream font-semibold'
                   : isIndia
-                    ? 'text-india-text-muted/50 hover:text-india-text'
-                    : 'text-charcoal-light/50 hover:text-charcoal'
+                    ? 'text-india-text-muted/60 hover:text-india-text'
+                    : 'text-charcoal-light/60 hover:text-charcoal'
               }`}
             >
               {isOn && (
                 <motion.div
                   layoutId="wedding-pill"
                   className={`absolute inset-0 rounded-sm transition-colors duration-700 ${
-                    isIndia ? 'bg-india-pill-active' : 'bg-sage'
+                    isIndia ? 'bg-india-pill-active' : 'bg-sage-dark'
                   }`}
                   transition={{ type: 'spring', stiffness: 400, damping: 30 }}
                 />

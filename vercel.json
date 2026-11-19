@@ -1,6 +1,7 @@
 {
   "rewrites": [
-    { "source": "/g/:path*", "destination": "/" }
+    { "source": "/g/:path*", "destination": "/" },
+    { "source": "/invite/:path*", "destination": "/" }
   ],
   "headers": [
     {

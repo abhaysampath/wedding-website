@@ -51,6 +51,8 @@ export default function AuthModal() {
     recordLoginAttempt,
     content,
     signOut,
+    prefillGuest,
+    setPrefillGuest,
   } = useAuth()
 
   const [nameInput, setNameInput] = useState('')
@@ -458,6 +460,22 @@ export default function AuthModal() {
       }
     }
   }, [content.guests])
+
+  // Pre-select a guest suggested by an invite link (initials matched but the
+  // code did not), so they can skip the name-search step. Runs slightly after
+  // the modal's resetState(0) so the selection is not cleared.
+  useEffect(() => {
+    if (!showAuthModal || !prefillGuest) return
+    const full = content.guests?.find(g => g.id === prefillGuest.id) || prefillGuest
+    const id = setTimeout(() => {
+      setSelectedMatch(full)
+      setShowDropdown(false)
+      if (full.phone) setGuestPhone(stripPhone(full.phone))
+      if (full.email) setGuestEmail(full.email)
+      if (setPrefillGuest) setPrefillGuest(null)
+    }, 30)
+    return () => clearTimeout(id)
+  }, [showAuthModal, prefillGuest, content.guests, setPrefillGuest])
 
   const handleSelectMatch = useCallback(guest => {
     setSelectedMatch(guest)

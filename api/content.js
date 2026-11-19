@@ -2,10 +2,21 @@ import SHEET_CONFIG from './_sheets-config.js'
 import { isAllowedOrigin } from './_origin.js'
 import { applyLimit } from './_rate-limit.js'
 import { cacheGet, cacheSet } from './_cache.js'
+import { generateInvitePin, isPinEligible, sanitizeInviteCode } from './_invite.js'
 
 const TAB_RANGES = {
-  guests: 'A:R',
+  guests: 'A:S',
   faq: 'A:C',
+}
+
+function colLetter(n) {
+  let s = ''
+  let i = n
+  while (i >= 0) {
+    s = String.fromCharCode(65 + (i % 26)) + s
+    i = Math.floor(i / 26) - 1
+  }
+  return s
 }
 
 const CONTENT_CACHE_TTL_MS = 60 * 1000
@@ -89,7 +100,7 @@ export default async function handler(req, res) {
     const auth = new google.auth.JWT({
       email: serviceEmail,
       key: privateKey.replace(/\\n/g, '\n'),
-      scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
+      scopes: ['https://www.googleapis.com/auth/spreadsheets'],
     })
     const sheets = google.sheets({ version: 'v4', auth })
 
@@ -132,6 +143,56 @@ export default async function handler(req, res) {
         rsvpIndia: row.rsvpIndia || '',
       }
     })
+
+    // ── Ensure every main guest has an invite PIN (hidden "InvitePin" column) ──
+    // Best-effort and never blocks content. Deleting a PIN in the sheet makes it
+    // regenerate on the next uncached page load. TEST users, +1s and KIDS are
+    // skipped (they never sign in themselves).
+    try {
+      const allValues = guestsRes.data.values || []
+      const header = allValues[0] || []
+      const hIdx = label =>
+        header.findIndex(h => String(h).trim().toLowerCase() === String(label).toLowerCase())
+      const pinIdx = hIdx(SHEET_CONFIG.guests.columns.invitePin)
+      if (pinIdx !== -1) {
+        const titleIdx = hIdx(SHEET_CONFIG.guests.columns.title)
+        const plusIdx = hIdx(SHEET_CONFIG.guests.columns.plusOne)
+        const firstIdx = hIdx(SHEET_CONFIG.guests.columns.firstName)
+        const lastIdx = hIdx(SHEET_CONFIG.guests.columns.lastName)
+        const used = new Set()
+        for (let r = 1; r < allValues.length; r++) {
+          const p = sanitizeInviteCode((allValues[r] || [])[pinIdx])
+          if (p) used.add(p)
+        }
+        const pinUpdates = []
+        for (let r = 1; r < allValues.length; r++) {
+          const rw = allValues[r] || []
+          const title = String(rw[titleIdx] || '')
+          const plusOne = String(rw[plusIdx] || '')
+          if (!isPinEligible({ title, plusOne })) continue
+          if (sanitizeInviteCode(rw[pinIdx])) continue
+          const first = String(rw[firstIdx] || '')
+          const last = String(rw[lastIdx] || '')
+          let pin = generateInvitePin(first, last)
+          let guard = 0
+          while (pin && used.has(pin) && guard++ < 50) pin = generateInvitePin(first, last)
+          if (!pin || used.has(pin)) continue
+          used.add(pin)
+          pinUpdates.push({
+            range: `${SHEET_CONFIG.guests.tab}!${colLetter(pinIdx)}${r + 1}`,
+            values: [[pin]],
+          })
+        }
+        if (pinUpdates.length) {
+          await sheets.spreadsheets.values.batchUpdate({
+            spreadsheetId: sheetId,
+            requestBody: { valueInputOption: 'RAW', data: pinUpdates },
+          })
+        }
+      }
+    } catch (provErr) {
+      console.warn('Invite PIN provisioning skipped:', provErr?.message || provErr)
+    }
 
     const faqHeaders = faqRes.data.values?.[0] || []
     const faqWeddingLabel = SHEET_CONFIG.faq.columns.wedding.toLowerCase()

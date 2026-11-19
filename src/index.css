@@ -69,6 +69,36 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Apple-style horizontal shake for invalid sign-in attempts */
+@keyframes invite-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-9px);
+  }
+  40% {
+    transform: translateX(9px);
+  }
+  60% {
+    transform: translateX(-6px);
+  }
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+.animate-shake {
+  animation: invite-shake 0.45s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake {
+    animation: none;
+  }
+}
+
 .wedding-page {
   transition:
     background-color 0.7s ease,

@@ -108,6 +108,7 @@ export function AuthProvider({ children }) {
   const [firebaseLoading, setFirebaseLoading] = useState(false)
   const [firebaseError, setFirebaseError] = useState(null)
   const [nameMismatch, setNameMismatch] = useState(null)
+  const [prefillGuest, setPrefillGuest] = useState(null)
 
   useEffect(() => {
     async function loadContent() {
@@ -353,6 +354,35 @@ export function AuthProvider({ children }) {
     }
   }, [user])
 
+  // Sign in a guest verified by the invite-code endpoint. The server has
+  // already minted the HttpOnly session cookie; this just persists the profile
+  // on the device without touching the URL (the InviteGate handles the slug).
+  const signInFromInvite = useCallback(guest => {
+    if (!guest || !guest.id) return
+    const payload = {
+      id: guest.id,
+      title: guest.title || '',
+      firstName: guest.firstName || '',
+      lastName: guest.lastName || '',
+      side: guest.side || 'bride',
+      role: guest.role || 'invited_guest',
+      relationship: guest.relationship || '',
+      weddings: guest.weddings || ['us'],
+      plusOne: guest.plusOne || 'N/A',
+      phone: guest.phone || '',
+      email: guest.email || '',
+      address: guest.address || '',
+      dietaryPreferences: guest.dietaryPreferences || '',
+      rsvpUs: guest.rsvpUs || '',
+      rsvpIndia: guest.rsvpIndia || '',
+      lastLogin: eastTime(),
+      uid: null,
+    }
+    setUser(payload)
+    setActiveWedding(getDefaultWedding(payload.weddings))
+    localStorage.setItem('wedding_user', JSON.stringify(payload))
+  }, [])
+
   const signOut = useCallback(async () => {
     setUser(null)
     setActiveWedding('us')
@@ -395,6 +425,9 @@ export function AuthProvider({ children }) {
     setNameMismatch,
     handleFirebaseSignIn,
     signInAsGuest,
+    signInFromInvite,
+    prefillGuest,
+    setPrefillGuest,
     signOut,
     switchWedding,
     updateContact,
