@@ -11,6 +11,7 @@ import { sendVerificationCode, verifyCodeServer } from '../utils/verifyEmail'
 import { maskEmail, maskPhone } from '../utils/mask'
 import { stripPhone, guestLabel, fullName } from '../utils/guest'
 import { friendlyAuthError } from '../utils/firebase-errors'
+import { startLoginAttempt, failLogin } from '../utils/login-events'
 
 function isUsNumber(raw) {
   const digits = stripPhone(raw)
@@ -104,6 +105,7 @@ export default function AuthModal() {
   const urlCodeRef = useRef(null)
   const urlSlugRef = useRef(null)
   const magicLinkInProgressRef = useRef(false)
+  const emailMethodRef = useRef('email_code')
   const modalRef = useRef(null)
   const inputContainerRef = useRef(null)
   const prevFocusRef = useRef(null)
@@ -148,6 +150,7 @@ export default function AuthModal() {
     setShowHelp(false)
     setFirebaseError(null)
     setNameMismatch(null)
+    emailMethodRef.current = 'email_code'
     setAwaitingSmsCode(false)
     setSmsCode(Array(6).fill(''))
     smsCodeRefs.current = []
@@ -178,6 +181,7 @@ export default function AuthModal() {
   const handleOAuthSignIn = useCallback(
     async provider => {
       if (selectedMatch) recordLoginAttempt(selectedMatch.id)
+      startLoginAttempt('google')
       return handleFirebaseSignIn(provider)
     },
     [selectedMatch, recordLoginAttempt, handleFirebaseSignIn],
@@ -198,6 +202,7 @@ export default function AuthModal() {
     if (selectedMatch) recordLoginAttempt(selectedMatch.id)
     setSaving(true)
     setFirebaseError(null)
+    startLoginAttempt('email_code')
     try {
       const result = await sendVerificationCode(
         guestEmail,
@@ -229,6 +234,7 @@ export default function AuthModal() {
     async code => {
       setSaving(true)
       setFirebaseError(null)
+      const method = emailMethodRef.current || 'email_code'
       try {
         if (!guestEmail) {
           setFirebaseError('Session lost. Please close and sign in again.')
@@ -258,11 +264,18 @@ export default function AuthModal() {
             guest: selectedMatch?.firstName,
             guestId: selectedMatch?.id,
           })
+          failLogin(method, {
+            guestId: selectedMatch?.id,
+            name: selectedMatch
+              ? `${selectedMatch.firstName} ${selectedMatch.lastName}`.trim()
+              : '',
+            detail: result.reason,
+          })
           return
         }
         sessionStorage.removeItem('pending_email_code')
         if (selectedMatch) {
-          signInAsGuest(selectedMatch, { phone: guestPhone, email: guestEmail })
+          signInAsGuest(selectedMatch, { phone: guestPhone, email: guestEmail }, method)
           setSignedIn(selectedMatch)
           try {
             await updateContact({ phone: guestPhone, email: guestEmail })
@@ -271,6 +284,7 @@ export default function AuthModal() {
           }
         } else {
           setFirebaseError('We could not match this code to a guest. Please sign in by name below.')
+          failLogin(method, { detail: 'no_guest_match' })
         }
       } catch (err) {
         setFirebaseError(friendlyAuthError(err, 'Failed to complete sign in'))
@@ -279,6 +293,11 @@ export default function AuthModal() {
           reason: err.message,
           guest: selectedMatch?.firstName,
           guestId: selectedMatch?.id,
+        })
+        failLogin(method, {
+          guestId: selectedMatch?.id,
+          name: selectedMatch ? `${selectedMatch.firstName} ${selectedMatch.lastName}`.trim() : '',
+          detail: err.message,
         })
       } finally {
         setSaving(false)
@@ -313,6 +332,7 @@ export default function AuthModal() {
     }
 
     setFirebaseError(null)
+    startLoginAttempt('phone')
     try {
       if (!user?.uid) {
         const fbUser = await createAnonymousSession()
@@ -351,13 +371,18 @@ export default function AuthModal() {
         await linkPhoneCredential(verificationId, codeStr)
         if (selectedMatch) {
           await updateContact({ phone: guestPhone, email: guestEmail })
-          signInAsGuest(selectedMatch, { phone: guestPhone, email: guestEmail })
+          signInAsGuest(selectedMatch, { phone: guestPhone, email: guestEmail }, 'phone')
           setSignedIn(selectedMatch)
         } else {
           await updateContact({ phone: guestPhone, email: guestEmail })
         }
       } catch (err) {
         setFirebaseError(friendlyAuthError(err, 'Failed to verify code'))
+        failLogin('phone', {
+          guestId: selectedMatch?.id,
+          name: selectedMatch ? `${selectedMatch.firstName} ${selectedMatch.lastName}`.trim() : '',
+          detail: err.message,
+        })
         track('signin_failed', {
           method: 'sms_code',
           reason: err.message,
@@ -544,6 +569,7 @@ export default function AuthModal() {
 
     if (urlCode && urlCode.length === 6) {
       magicLinkInProgressRef.current = true
+      emailMethodRef.current = 'email_link'
       window.history.replaceState({}, '', window.location.pathname)
       sessionStorage.setItem('awaiting_email', '1')
       sessionStorage.setItem('pending_email_code', urlCode)

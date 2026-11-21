@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../context/useAuth'
+import { startLoginAttempt, failLogin } from '../utils/login-events'
 
 function sanitize(raw) {
   return String(raw ?? '')
@@ -80,6 +81,7 @@ export default function InviteGate() {
     }
 
     let cancelled = false
+    startLoginAttempt('invite')
     ;(async () => {
       try {
         const res = await fetch(`/api/invite/${encodeURIComponent(code)}`, {
@@ -111,11 +113,13 @@ export default function InviteGate() {
             ? 'That invite code is too short.'
             : "We couldn't match that invite link to a guest.",
         )
+        failLogin('invite', { detail: data.reason || 'no_match' })
         setShakeKey(k => k + 1)
       } catch {
         if (cancelled) return
         setStatus('error')
         setMessage('We could not verify your invite right now. Please try again.')
+        failLogin('invite', { detail: 'network_error' })
         setShakeKey(k => k + 1)
       }
     })()

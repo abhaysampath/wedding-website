@@ -342,13 +342,14 @@ describe('main', () => {
 
     await main()
 
-    expect(mockGet).toHaveBeenCalledOnce()
+    expect(mockGet).toHaveBeenCalledTimes(2) // guests + LOGIN_EVENTS
     expect(mockSendMail).toHaveBeenCalledOnce()
     const mailCall = mockSendMail.mock.calls[0][0]
     expect(mailCall.from).toBe('sender@test.com')
     expect(mailCall.to).toBe('report@test.com')
     expect(mailCall.subject).toContain('Guest Report')
     expect(mailCall.text).toContain('Total: 2')
+    expect(mailCall.text).toContain('Login (all-time)')
     expect(mailCall.html).toContain('<table')
 
     expect(consoleLog).toHaveBeenCalledWith('Report sent to', 'report@test.com')

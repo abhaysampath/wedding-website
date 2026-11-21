@@ -19,6 +19,12 @@ import { readdirSync, writeFileSync, existsSync, mkdirSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 import SHEET_CONFIG from '../api/_sheets-config.js'
+import {
+  LOGIN_EVENTS_TAB,
+  parseLoginEvents,
+  summarizeLoginEvents,
+  criticalFailuresLastDays,
+} from '../api/_login-events.js'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 const ROOT = join(__dirname, '..')
@@ -101,6 +107,17 @@ export function nameStr(g) {
   return `${g.firstName || ''} ${g.lastName || ''}`.trim() || '(no name)'
 }
 
+export function fmtDuration(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return '—'
+  const s = Math.round(ms / 1000)
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  const rem = s % 60
+  if (m < 60) return `${m}m ${rem}s`
+  const h = Math.floor(m / 60)
+  return `${h}h ${m % 60}m`
+}
+
 export async function main() {
   const {
     GOOGLE_SHEET_ID,
@@ -144,6 +161,20 @@ export async function main() {
   const total = realRows.length
   const dayThreshold = parseFloat(DAYS_BETWEEN) || 1
   const recentDays = `(last ${dayThreshold}d)`
+
+  // ── Login analytics (all-time running totals from LOGIN_EVENTS) ──
+  let loginEvents = []
+  try {
+    const le = await sheets.spreadsheets.values.get({
+      spreadsheetId: GOOGLE_SHEET_ID,
+      range: `${LOGIN_EVENTS_TAB}!A:I`,
+    })
+    loginEvents = parseLoginEvents(le.data.values || [])
+  } catch {
+    loginEvents = [] // tab not created yet
+  }
+  const loginSummary = summarizeLoginEvents(loginEvents)
+  const criticalLogins = criticalFailuresLastDays(loginEvents, { days: 7 })
 
   // ── Guest Summary Stats ──────────────────────────────────
   // Note: TEST users are excluded from all totals (realRows = non-TEST)
@@ -264,6 +295,52 @@ export async function main() {
   lines.push(`<tr><td>Pending</td><td>${rsvpIndiaPending}</td></tr>`)
   lines.push('</table>')
 
+  // ── Login Analytics — all-time running totals ──────────────
+  lines.push(e('h3', 'Login Analytics — all-time (running totals)'))
+  lines.push('<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse">')
+  lines.push('<tr><th>Metric</th><th>Value</th></tr>')
+  lines.push(`<tr><td>Total attempts</td><td>${loginSummary.attempts}</td></tr>`)
+  lines.push(`<tr><td>Successful sign-ins</td><td>${loginSummary.successes}</td></tr>`)
+  lines.push(`<tr><td>Failed attempts</td><td>${loginSummary.failures}</td></tr>`)
+  lines.push(
+    `<tr><td>Avg. time to success</td><td>${fmtDuration(loginSummary.avgDurationMs)}</td></tr>`,
+  )
+  lines.push('</table>')
+
+  const methodKeys = Object.keys(loginSummary.byMethod).sort()
+  if (methodKeys.length > 0) {
+    lines.push('<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse">')
+    lines.push('<tr><th>Sign-in method</th><th>Attempts</th><th>Successes</th><th>Failures</th></tr>')
+    for (const m of methodKeys) {
+      const s = loginSummary.byMethod[m]
+      lines.push(
+        `<tr><td>${m}</td><td>${s.attempts}</td><td>${s.successes}</td><td>${s.failures}</td></tr>`,
+      )
+    }
+    lines.push('</table>')
+  } else {
+    lines.push('<p>No login events recorded yet.</p>')
+  }
+
+  // ── Critical login failures — last 7 days (in every email this week) ──
+  if (criticalLogins.length > 0) {
+    lines.push(e('h3', `Critical login failures — last 7 days (${criticalLogins.length})`))
+    lines.push(
+      '<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse">',
+    )
+    lines.push(
+      '<tr><th>Guest</th><th>Method(s)</th><th>First attempt</th><th>Attempts</th><th>Last error</th></tr>',
+    )
+    for (const c of criticalLogins) {
+      lines.push(
+        `<tr><td>${c.name || c.guestId || '(unknown)'}</td><td>${c.methods.join(', ') || 'unknown'}</td><td>${c.firstAttempt}</td><td>${c.attemptCount}</td><td>${c.detail || ''}</td></tr>`,
+      )
+    }
+    lines.push('</table>')
+  } else {
+    lines.push('<p>✅ No unresolved login failures in the last 7 days.</p>')
+  }
+
   if (recentLogins.length > 0) {
     lines.push(e('h3', `Recent Logins ${recentDays}`))
     lines.push(
@@ -376,6 +453,10 @@ export async function main() {
     `Missing phone: ${noPhone.length}\n` +
     `\nRSVP — US Wedding: Yes ${rsvpUsYes} / No ${rsvpUsNo} / Pending ${rsvpUsPending}\n` +
     `RSVP — India Wedding: Yes ${rsvpIndiaYes} / No ${rsvpIndiaNo} / Pending ${rsvpIndiaPending}\n\n` +
+    `Login (all-time): attempts ${loginSummary.attempts} / success ${loginSummary.successes} / failed ${loginSummary.failures} / avg time to success ${fmtDuration(loginSummary.avgDurationMs)}\n` +
+    (criticalLogins.length > 0
+      ? `Critical login failures (last 7d): ${criticalLogins.length}\n`
+      : 'No unresolved login failures in the last 7 days.\n') +
     (brokenImages.length > 0 ? `Broken images: ${brokenImages.length}\n` : 'All images OK.\n') +
     (brokenLinks.length > 0
       ? `Broken guest links: ${brokenLinks.length}\n`

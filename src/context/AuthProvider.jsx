@@ -7,6 +7,7 @@ import sampleGuests from '../data/guests'
 import { eastTime } from '../utils/time'
 import { writeToSheet, mintServerSession, clearServerSession } from '../utils/sheet-write'
 import { friendlyAuthError } from '../utils/firebase-errors'
+import { startLoginAttempt, completeLogin, failLogin } from '../utils/login-events'
 
 const { sheets } = config
 
@@ -156,6 +157,10 @@ export function AuthProvider({ children }) {
 
   const processSignIn = useCallback(async (guest, fbUser) => {
     setFirebaseError(null)
+    completeLogin('google', {
+      guestId: guest.id,
+      name: `${guest.firstName} ${guest.lastName}`.trim(),
+    })
     const now = eastTime()
     const payload = {
       id: guest.id,
@@ -198,7 +203,7 @@ export function AuthProvider({ children }) {
     }, 300)
   }, [])
 
-  const signInAsGuest = useCallback(async (guest, overrides = {}) => {
+  const signInAsGuest = useCallback(async (guest, overrides = {}, method = 'unknown') => {
     setFirebaseError(null)
     const now = eastTime()
     const payload = {
@@ -237,6 +242,10 @@ export function AuthProvider({ children }) {
     }
     updateUrlSlug(getGuestSlug(guest))
 
+    completeLogin(method, {
+      guestId: guest.id,
+      name: `${guest.firstName} ${guest.lastName}`.trim(),
+    })
     const hasContact = payload.phone || payload.email
     if (!hasContact) {
       setAuthMode('contact')
@@ -254,6 +263,7 @@ export function AuthProvider({ children }) {
       setFirebaseLoading(true)
       setFirebaseError(null)
       setNameMismatch(null)
+      startLoginAttempt('google')
       try {
         const result = await signInWithGoogle()
         if (result?.user) {
@@ -299,6 +309,7 @@ export function AuthProvider({ children }) {
       } catch (err) {
         setFirebaseError(friendlyAuthError(err, 'Sign in failed'))
         track('signin_failed', { method: provider, reason: err.message })
+        failLogin('google', { detail: err.message })
       } finally {
         setFirebaseLoading(false)
       }
@@ -381,6 +392,10 @@ export function AuthProvider({ children }) {
     setUser(payload)
     setActiveWedding(getDefaultWedding(payload.weddings))
     localStorage.setItem('wedding_user', JSON.stringify(payload))
+    completeLogin('invite', {
+      guestId: guest.id,
+      name: `${guest.firstName || ''} ${guest.lastName || ''}`.trim(),
+    })
   }, [])
 
   const signOut = useCallback(async () => {
