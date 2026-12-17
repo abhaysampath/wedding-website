@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../context/useAuth'
 import weddings from '../data/weddings.json'
@@ -9,6 +10,7 @@ const OPTIONS = [
 
 export default function WeddingSwitcher() {
   const { activeWedding, switchWedding, canSwitch, user } = useAuth()
+  const weddingPillId = useId()
 
   if (!canSwitch || !user) return null
 
@@ -64,8 +66,8 @@ export default function WeddingSwitcher() {
               className={`relative flex-1 text-[11px] tracking-widest uppercase rounded-sm py-2 transition-all duration-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
                 isOn
                   ? isIndia
-                    ? 'text-charcoal font-semibold'
-                    : 'text-cream font-semibold'
+                    ? 'bg-india-pill-active text-charcoal font-semibold'
+                    : 'bg-sage-dark text-cream font-semibold'
                   : isIndia
                     ? 'text-india-text-muted/60 hover:text-india-text'
                     : 'text-charcoal-light/60 hover:text-charcoal'
@@ -73,7 +75,7 @@ export default function WeddingSwitcher() {
             >
               {isOn && (
                 <motion.div
-                  layoutId="wedding-pill"
+                  layoutId={`wedding-pill-${weddingPillId}`}
                   className={`absolute inset-0 rounded-sm transition-colors duration-700 ${
                     isIndia ? 'bg-india-pill-active' : 'bg-sage-dark'
                   }`}

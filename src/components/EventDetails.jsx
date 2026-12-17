@@ -1,4 +1,4 @@
-import { useState, Fragment } from 'react'
+import { useState, Fragment, useId } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useInView } from 'framer-motion'
 import { useRef } from 'react'
@@ -220,6 +220,7 @@ export default function EventDetails() {
   const ref = useRef(null)
   const isInView = useInView(ref, { once: true, margin: '-100px' })
   const [expanded, setExpanded] = useState(null)
+  const weddingPillId = useId()
 
   const toggleEvent = idx => {
     setExpanded(prev => (prev === idx ? null : idx))
@@ -282,8 +283,8 @@ export default function EventDetails() {
                           className={`relative flex-1 text-[11px] tracking-widest uppercase rounded-sm py-2 transition-all duration-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
                             isOn
                               ? isIndia
-                                ? 'text-charcoal font-semibold'
-                                : 'text-cream font-semibold'
+                                ? 'bg-india-pill-active text-charcoal font-semibold'
+                                : 'bg-sage-dark text-cream font-semibold'
                               : isIndia
                                 ? 'text-india-text-muted/60 hover:text-india-text'
                                 : 'text-charcoal-light/60 hover:text-charcoal'
@@ -291,7 +292,7 @@ export default function EventDetails() {
                         >
                           {isOn && (
                             <motion.div
-                              layoutId="wedding-pill"
+                              layoutId={`wedding-pill-${weddingPillId}`}
                               className={`absolute inset-0 rounded-sm transition-colors duration-700 ${
                                 isIndia ? 'bg-india-pill-active' : 'bg-sage-dark'
                               }`}
